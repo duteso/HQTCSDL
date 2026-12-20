@@ -1,0 +1,115 @@
+USE qldiem66_demo;
+SET sql_mode='STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION';
+DELIMITER $$
+
+-- USER() là danh tính thực của kết nối, khác CURRENT_USER() trong routine DEFINER.
+CREATE FUNCTION fn_Ten() RETURNS VARCHAR(40) CHARACTER SET ascii
+NOT DETERMINISTIC NO SQL SQL SECURITY DEFINER
+RETURN SUBSTRING_INDEX(USER(),'@',1)$$
+
+CREATE FUNCTION fn_VaiTro() RETURNS VARCHAR(12)
+NOT DETERMINISTIC READS SQL DATA SQL SECURITY DEFINER
+RETURN COALESCE((SELECT VaiTro FROM TaiKhoan WHERE TenDangNhap=fn_Ten() AND HoatDong=1),'')$$
+
+CREATE FUNCTION fn_DiemTongKet(q DECIMAL(4,2), t DECIMAL(4,2)) RETURNS DECIMAL(3,1)
+DETERMINISTIC NO SQL
+RETURN ROUND(q*0.4+t*0.6,1)$$
+
+CREATE FUNCTION fn_KetQua(d DECIMAL(3,1)) RETURNS VARCHAR(20) CHARACTER SET utf8mb4
+DETERMINISTIC NO SQL
+RETURN CASE WHEN d IS NULL THEN 'Chưa đủ điểm' WHEN d>=5 THEN 'Đạt' ELSE 'Chưa đạt' END$$
+
+CREATE FUNCTION fn_ChoTrong(p_lop VARCHAR(15)) RETURNS INT
+READS SQL DATA SQL SECURITY DEFINER
+RETURN (SELECT l.SiSoToiDa-(SELECT COUNT(*) FROM KetQuaHocTap k WHERE k.MaLHP=p_lop)
+        FROM LopHocPhan l WHERE l.MaLHP=p_lop)$$
+
+CREATE SQL SECURITY DEFINER VIEW v_Toi AS
+ SELECT a.TenDangNhap,a.VaiTro,a.MaGV,a.MaSV,
+ COALESCE(g.HoTen,s.HoTen,CASE a.VaiTro WHEN 'ADMIN' THEN 'Quản trị viên'
+ WHEN 'GIAOVU' THEN 'Giáo vụ khoa' ELSE 'Trưởng khoa' END) AS HoTen
+ FROM TaiKhoan a LEFT JOIN GiangVien g ON a.MaGV=g.MaGV
+ LEFT JOIN SinhVien s ON a.MaSV=s.MaSV
+ WHERE a.TenDangNhap=fn_Ten() AND a.HoatDong=1$$
+
+CREATE SQL SECURITY DEFINER VIEW v_TaiKhoan AS
+ SELECT a.TenDangNhap,a.VaiTro,a.MaGV,a.MaSV,a.HoatDong,COALESCE(g.HoTen,s.HoTen,'') AS HoTen
+ FROM TaiKhoan a LEFT JOIN GiangVien g ON a.MaGV=g.MaGV
+ LEFT JOIN SinhVien s ON a.MaSV=s.MaSV WHERE fn_VaiTro()='ADMIN'$$
+
+CREATE SQL SECURITY DEFINER VIEW v_LopHocPhan AS
+ SELECT l.*,g.HoTen AS GiangVien,l.SiSoToiDa-fn_ChoTrong(l.MaLHP) AS SiSo
+ FROM LopHocPhan l JOIN GiangVien g ON l.MaGV=g.MaGV JOIN v_Toi a ON 1=1
+ WHERE a.VaiTro='GIAOVU' OR (a.VaiTro='GV' AND a.MaGV=l.MaGV)
+ OR (a.VaiTro='TK' AND l.TrangThai IN ('CHO_DUYET','DA_CONG_BO'))$$
+
+CREATE SQL SECURITY DEFINER VIEW v_BangDiem AS
+ SELECT k.MaLHP,k.MaSV,s.HoTen,s.LopHanhChinh,
+ IF(fn_VaiTro()='GIAOVU',NULL,k.DiemQT) AS DiemQT,
+ IF(fn_VaiTro()='GIAOVU',NULL,k.DiemThi) AS DiemThi,
+ IF(fn_VaiTro()='GIAOVU',NULL,fn_DiemTongKet(k.DiemQT,k.DiemThi)) AS DiemTK
+ FROM KetQuaHocTap k JOIN SinhVien s ON k.MaSV=s.MaSV
+ JOIN v_LopHocPhan l ON k.MaLHP=l.MaLHP$$
+
+CREATE SQL SECURITY DEFINER VIEW v_DiemCaNhan AS
+ SELECT k.MaSV,k.MaLHP,l.MaMon,l.TenMon,l.HocKy,l.NamBatDau,g.HoTen AS GiangVien,
+ k.DiemQT,k.DiemThi,fn_DiemTongKet(k.DiemQT,k.DiemThi) AS DiemTK,
+ fn_KetQua(fn_DiemTongKet(k.DiemQT,k.DiemThi)) AS KetQua
+ FROM KetQuaHocTap k JOIN LopHocPhan l ON k.MaLHP=l.MaLHP
+ JOIN GiangVien g ON g.MaGV=l.MaGV JOIN v_Toi a ON a.MaSV=k.MaSV
+ WHERE a.VaiTro='SV' AND l.TrangThai='DA_CONG_BO'$$
+
+CREATE TRIGGER tr_TaiKhoan BEFORE UPDATE ON TaiKhoan FOR EACH ROW
+BEGIN
+ IF OLD.TenDangNhap=fn_Ten() AND (NEW.HoatDong=0 OR NEW.VaiTro<>OLD.VaiTro) THEN
+   SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Không tự khóa hoặc đổi quyền của mình.';
+ END IF;
+END$$
+
+CREATE TRIGGER tr_TrangThai BEFORE UPDATE ON LopHocPhan FOR EACH ROW
+BEGIN
+ IF OLD.TrangThai='DA_CONG_BO' OR (OLD.TrangThai='MO' AND NEW.TrangThai='DA_CONG_BO')
+ OR (OLD.TrangThai='CHO_DUYET' AND NEW.TrangThai NOT IN ('MO','DA_CONG_BO')) THEN
+  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Không được chuyển trạng thái này.';
+ END IF;
+ IF NEW.TrangThai IN ('CHO_DUYET','DA_CONG_BO') AND
+ (NOT EXISTS(SELECT 1 FROM KetQuaHocTap WHERE MaLHP=OLD.MaLHP)
+ OR EXISTS(SELECT 1 FROM KetQuaHocTap WHERE MaLHP=OLD.MaLHP AND (DiemQT IS NULL OR DiemThi IS NULL))) THEN
+  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Lớp rỗng hoặc còn sinh viên chưa đủ điểm.';
+ END IF;
+ IF NEW.MaGV<>OLD.MaGV AND EXISTS(SELECT 1 FROM KetQuaHocTap
+ WHERE MaLHP=OLD.MaLHP AND (DiemQT IS NOT NULL OR DiemThi IS NOT NULL)) THEN
+  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Lớp đã có điểm, không thể đổi giảng viên.';
+ END IF;
+ IF NEW.SiSoToiDa<(SELECT COUNT(*) FROM KetQuaHocTap WHERE MaLHP=OLD.MaLHP) THEN
+  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Sức chứa nhỏ hơn sĩ số thực tế.';
+ END IF;
+END$$
+
+CREATE TRIGGER tr_XepLop BEFORE INSERT ON KetQuaHocTap FOR EACH ROW
+BEGIN
+ IF NOT EXISTS(SELECT 1 FROM LopHocPhan WHERE MaLHP=NEW.MaLHP AND TrangThai='MO') THEN
+  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Lớp chưa mở hoặc đã khóa.';
+ END IF;
+ IF fn_ChoTrong(NEW.MaLHP)<=0 THEN
+  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Lớp đã đủ sĩ số.';
+ END IF;
+END$$
+
+CREATE TRIGGER tr_KhoaDiem BEFORE UPDATE ON KetQuaHocTap FOR EACH ROW
+BEGIN
+ IF OLD.MaLHP<>NEW.MaLHP OR OLD.MaSV<>NEW.MaSV OR
+ NOT EXISTS(SELECT 1 FROM LopHocPhan WHERE MaLHP=OLD.MaLHP AND TrangThai='MO') THEN
+  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Bảng điểm đã khóa hoặc mã bị đổi.';
+ END IF;
+END$$
+
+CREATE TRIGGER tr_RutLop BEFORE DELETE ON KetQuaHocTap FOR EACH ROW
+BEGIN
+ IF OLD.DiemQT IS NOT NULL OR OLD.DiemThi IS NOT NULL OR
+ NOT EXISTS(SELECT 1 FROM LopHocPhan WHERE MaLHP=OLD.MaLHP AND TrangThai='MO') THEN
+  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Không thể rút khi đã có điểm hoặc lớp đã khóa.';
+ END IF;
+END$$
+
+DELIMITER ;

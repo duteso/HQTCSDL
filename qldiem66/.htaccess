@@ -1,0 +1,10 @@
+Options -Indexes
+DirectoryIndex index.php
+Require local
+<FilesMatch "(?i)^(install|test|provision|local|config)\.php$|\.(sql|md|zip|log|txt)$">
+Require all denied
+</FilesMatch>
+AcceptPathInfo Off
+<FilesMatch "(?i)(^\.|\.(bak|json|env|ini|dist|rar)$)">
+Require all denied
+</FilesMatch>

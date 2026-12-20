@@ -1,0 +1,4 @@
+Require local
+Options -Indexes
+DirectoryIndex index.php
+AcceptPathInfo Off
