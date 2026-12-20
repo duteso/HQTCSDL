@@ -8,11 +8,8 @@ require_once dirname(__DIR__).'/app/paths.php';
 define('BASE_URL', projectBaseUrl());
 define('PUBLIC_URL', BASE_URL.'public/');
 if (!empty($_SERVER['PATH_INFO'])) { http_response_code(404); exit; }
-ini_set('session.use_strict_mode','1');
-session_name('QLD66_'.substr(hash('sha256', BASE_URL),0,24));
-ini_set('session.use_only_cookies','1');
-session_set_cookie_params(['path'=>BASE_URL,'httponly'=>true,'samesite'=>'Lax','secure'=>!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS']!=='off']);
-session_start();
+require_once dirname(__DIR__).'/app/session.php';
+startProjectSession();
 header('Content-Type: text/html; charset=utf-8');
 header('Cache-Control: no-store');
 header("Content-Security-Policy: default-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'");
@@ -38,8 +35,8 @@ $who=null;
 try {
     if ($post) {
         $sent=$_POST['csrf']??null;
-        if (!is_string($sent) || !isset($_SESSION['csrf']) || !hash_equals($_SESSION['csrf'],$sent)) {
-            $_SESSION['flash']=['bad','Biểu mẫu hết hạn. Vui lòng thử lại.'];
+        if (!is_string($sent) || !is_string($_SESSION['csrf']??null) || !hash_equals($_SESSION['csrf'],$sent)) {
+            $_SESSION['flash']=['bad','Biểu mẫu hết hạn hoặc phiên đã thay đổi. Vui lòng nhập lại và gửi biểu mẫu mới.'];
             go(isset($_GET['register']) ? ['register'=>1] : array_intersect_key($_GET,array_flip(['tab','id','edit','view','new'])));
         }
         $action=input('action',20);
@@ -95,4 +92,7 @@ try {
     $flash=['bad',$msg];
 }
 $_SESSION['csrf']??=bin2hex(random_bytes(32));
+if (!session_write_close()) {
+    http_response_code(503); exit('Không thể lưu phiên làm việc.');
+}
 renderPage($page,$me,$flash);

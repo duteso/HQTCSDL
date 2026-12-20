@@ -2,6 +2,9 @@
 declare(strict_types=1);
 function e($s): string {return htmlspecialchars((string)$s,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');}
 function go(array $args=[]): void {
+    if (session_status() === PHP_SESSION_ACTIVE && !session_write_close()) {
+        http_response_code(503); exit('Không thể lưu phiên làm việc.');
+    }
     header('Location: '.PUBLIC_URL.'index.php'.($args?'?'.http_build_query($args):''),true,303); exit;
 }
 function input(string $key,int $max,bool $optional=false):string {
