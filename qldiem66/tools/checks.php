@@ -15,9 +15,9 @@ function blocked(callable $fn,string $label,array $codes=[1644]):void {
 function runChecks(PDO $db,array $cfg,array $pw,bool $initial=false):void {
     $counts=[
         "TABLES WHERE TABLE_TYPE='BASE TABLE' AND TABLE_SCHEMA"=>5,
-        "TABLES WHERE TABLE_TYPE='VIEW' AND TABLE_SCHEMA"=>5,
+        "TABLES WHERE TABLE_TYPE='VIEW' AND TABLE_SCHEMA"=>9,
         "ROUTINES WHERE ROUTINE_TYPE='FUNCTION' AND ROUTINE_SCHEMA"=>5,
-        "ROUTINES WHERE ROUTINE_TYPE='PROCEDURE' AND ROUTINE_SCHEMA"=>10,
+        "ROUTINES WHERE ROUTINE_TYPE='PROCEDURE' AND ROUTINE_SCHEMA"=>17,
         "TRIGGERS WHERE TRIGGER_SCHEMA"=>5
     ];
     foreach ($counts as $filter=>$n) {
@@ -44,6 +44,8 @@ function runChecks(PDO $db,array $cfg,array $pw,bool $initial=false):void {
     ensure((int)($tk->stats('HP04')['SiSo']??0)===2,'Thống kê lớp đã công bố');
     blocked(fn()=>$gv->save('score',['HP04','SV01',9,8]),'ghi vào lớp đã công bố');
     if (!$initial) return;
+    if (!defined("BASE_URL")) define("BASE_URL", projectBaseUrl());
+    if (!defined("PUBLIC_URL")) define("PUBLIC_URL", BASE_URL."public/");
     // Chạy thật các controller và view trên CLI trước khi bàn giao.
     $_SESSION=['csrf'=>'kiem-tra-noi-bo'];
     ob_start();

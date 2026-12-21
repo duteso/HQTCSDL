@@ -2,9 +2,9 @@
 declare(strict_types=1);
 $configPath=__DIR__.'/local.php';
 if (!is_file($configPath)) {
-    if (PHP_SAPI!=='cli') {
+    if (PHP_SAPI!=='cli' && !defined('QL66_LOCAL_START')) {
         http_response_code(503);
-        exit('Cần chạy tools/install.php bằng PHP CLI trước.');
+        exit('Mở ứng dụng từ trang chủ.');
     }
     $port=(int)(getenv('QL66_DB_PORT')?:3306);
     if ($port<1 || $port>65535) throw new RuntimeException('Sai cổng MariaDB.');

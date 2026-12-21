@@ -20,7 +20,7 @@ require BASE.'/app/Models/Registration.php';
 require BASE.'/app/Models/School.php';
 require BASE.'/app/Controllers/AuthController.php';
 require BASE.'/app/Controllers/SchoolController.php';
-$cfg=require BASE.'/config.php';
+require BASE.'/app/startup.php';
 $auth=new AuthController($cfg);
 $flash=$_SESSION['flash']??null;
 unset($_SESSION['flash']);

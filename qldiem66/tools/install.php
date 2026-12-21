@@ -43,7 +43,7 @@ try {
     if (!empty($state['next'])) {
         $pdo->exec('USE qldiem66_demo');
     }
-    foreach (['01_schema','02_logic','03_procedures','04_demo','05_roles','06_users'] as $file) {
+    foreach (['01_schema','02_logic','03_procedures','04_demo','05_roles','06_users','08_quanly'] as $file) {
         $n=0;
         foreach (statements($root.'/database/'.$file.'.sql') as $query) {
             ++$n;

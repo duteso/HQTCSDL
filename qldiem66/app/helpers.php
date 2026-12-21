@@ -30,7 +30,7 @@ function friendly(Throwable $e): string {
         $out=match((int)($e->errorInfo[1]??0)) {
             1045=>'Sai tài khoản hoặc mật khẩu.',
             2002,2003=>'Không kết nối được MariaDB. Kiểm tra MySQL và cổng trong XAMPP.',
-            1049=>'Chưa cài cơ sở dữ liệu. Chạy tools/install.php bằng dòng lệnh.',
+            1049=>'Không tìm thấy qldiem66_demo. Kiểm tra máy chủ và cổng MariaDB.',
             1044,1142,1370=>'Tài khoản không có quyền thực hiện thao tác này.',
             1062=>'Trùng mã, email hoặc sinh viên trong lớp.',
             1451,1452=>'Hồ sơ đang được dùng hoặc mã tham chiếu không tồn tại.',

@@ -2,18 +2,15 @@
 
 Ứng dụng PHP MVC thuần, dùng XAMPP trên Windows. Cần PHP 8.0 trở lên, pdo_mysql, openssl, mbstring và MariaDB 10.4 trở lên. Không cần Composer, Node, kết nối mạng hay mod_rewrite. Dùng cục bộ cho bài tập.
 
-## Chạy bản nguồn
+## Chạy với XAMPP trên Windows
 
-1. Đặt dự án ở bất kỳ thư mục con nào trong htdocs (kể cả nhiều cấp hoặc đổi tên), bật Apache và MySQL ở XAMPP Control Panel. Mở PowerShell trong thư mục dự án.
-2. Nếu đang cài từ ZIP, chạy lệnh & C:\xampp\php\php.exe tools\install.php. Nếu đã chạy bộ tạo và thấy thông báo cài thành công thì bỏ qua bước này.
-3. Mở http://localhost/qldiem66/ . Nếu Apache chạy cổng 8080 thì mở http://localhost:8080/qldiem66/ . Đường dẫn dự phòng http://localhost/qldiem66/public/index.php .
-4. Mật khẩu ngẫu nhiên được in ở terminal và lưu trong thư mục qldiem66-private cạnh htdocs. Chỉ giữ trên máy demo. Không gửi tệp JSON cho nhóm. Mỗi người nên cài mới từ ZIP.
+1. Clone repo vào C:\xampp\htdocs\HQTCSDL và bật Apache, MySQL.
+2. Mở http://localhost/HQTCSDL/ (đổi tên thư mục hoặc cổng Apache nếu cần).
+3. Đăng nhập bằng tài khoản trong C:\xampp\qldiem66-private\tai-khoan.json. Giữ kín tệp này.
 
-Nếu XAMPP nằm ổ khác, đổi đường dẫn PHP. Cổng MariaDB mặc định 3306. Có thể đặt $env:QL66_DB_PORT='3307' trước khi chạy lần đầu hoặc sửa port trong local.php khi đã tạo cấu hình. Tài khoản cài mặc định là root, mật khẩu trống. Nếu có mật khẩu riêng thì nhập trong PowerShell trước khi cài bằng lệnh sau.
+Lần đầu trên máy mới, ứng dụng tự chạy bộ cài PHP CLI của XAMPP, gồm SQL 01–06 và 08. Cần bật proc_open và có quyền ghi thư mục dự án, thư mục riêng cạnh htdocs. Mặc định MariaDB dùng 127.0.0.1 cổng 3306, root mật khẩu trống. Nếu khác, đặt biến môi trường QL66_DB_PORT, QL66_DB_ADMIN, QL66_DB_PASSWORD cho Apache trước khi khởi động. Không commit mật khẩu.
 
-$env:QL66_DB_PASSWORD = [System.Net.NetworkCredential]::new('', (Read-Host 'Mật khẩu MariaDB' -AsSecureString)).Password
-
-Sau khi cài, xóa biến trong terminal bằng Remove-Item Env:QL66_DB_PASSWORD -ErrorAction SilentlyContinue. Tùy chọn QL66_DB_ADMIN để đổi tài khoản cài. Tài khoản đó cần quyền tạo CSDL, user, role, hàm, thủ tục, trigger và cấp quyền. Giữ tài khoản định nghĩa các đối tượng SQL sau khi cài.
+Nếu đã có CSDL, ứng dụng giữ nguyên dữ liệu và tài khoản. Giữ local.php và thư mục riêng khi chuyển máy. Bản clone thiếu local.php sẽ tạo khóa phiên mới. Nếu thiếu tệp tài khoản cũ, liên hệ người quản trị để khôi phục. Nếu cài dở, kiểm tra trạng thái trước khi tiếp tục thủ công bằng tools/install.php --resume trong qldiem66.
 
 ## Di chuyển bản đã cài
 
@@ -45,7 +42,6 @@ Tên CSDL và thư mục dữ liệu riêng là định danh ứng dụng cố �
 
 Bộ cài tự kiểm tra cấu trúc, đăng nhập, quyền, điểm, chuyển lớp, hoàn tác, duyệt và trả điểm trên dữ liệu mới. Đợi kiểm thử thành công trước khi thao tác. Có thể chạy lại phần kiểm tra không sửa dữ liệu với & C:\xampp\php\php.exe tools\test.php. Cần mở khóa tài khoản mẫu trước khi chạy. Việc sửa dữ liệu mẫu hoặc đổi mật khẩu có thể làm kết quả khác dự kiến.
 
-Nếu MySQL chưa mở hoặc mật khẩu sai, sửa rồi chạy lại & C:\xampp\php\php.exe tools\install.php từ thư mục dự án. Nếu gián đoạn tạo đối tượng, xử lý lỗi ghi ở terminal rồi chạy lại lệnh đó kèm --resume. Bộ cài dừng khi phát hiện CSDL hay tài khoản cùng tên, không tự xóa dữ liệu. Không dùng --resume sau khi đã tự sửa dữ liệu mẫu. Nếu gặp lỗi quyền tạo hàm do binary logging, dùng tài khoản quản trị MariaDB hợp lệ trên máy thực hành, không tự tắt chính sách máy chủ.
 
 Trang lỗi 403 cần truy cập qua localhost trên chính máy cài và bật Apache của XAMPP. Kiểm tra nhật ký apache/logs/error.log khi có lỗi PHP. Trang lỗi 404 thường do sai đường dẫn htdocs hoặc cổng Apache.
 
