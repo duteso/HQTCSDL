@@ -1,58 +1,33 @@
--- Mẫu do install.php nạp. Mỗi dấu ? được thay bằng mật khẩu ngẫu nhiên đã quote.
--- Không nhập trực tiếp tệp này trong phpMyAdmin.
-USE qldiem66_demo;
-CREATE USER 'q66_admin'@'localhost' IDENTIFIED BY ?;
-GRANT q66_r_admin TO 'q66_admin'@'localhost';
-SET DEFAULT ROLE q66_r_admin FOR 'q66_admin'@'localhost';
-CREATE USER 'q66_admin'@'127.0.0.1' IDENTIFIED BY ?;
-GRANT q66_r_admin TO 'q66_admin'@'127.0.0.1';
-SET DEFAULT ROLE q66_r_admin FOR 'q66_admin'@'127.0.0.1';
-
-CREATE USER 'q66_giaovu'@'localhost' IDENTIFIED BY ?;
-GRANT q66_r_giaovu TO 'q66_giaovu'@'localhost';
-SET DEFAULT ROLE q66_r_giaovu FOR 'q66_giaovu'@'localhost';
-CREATE USER 'q66_giaovu'@'127.0.0.1' IDENTIFIED BY ?;
-GRANT q66_r_giaovu TO 'q66_giaovu'@'127.0.0.1';
-SET DEFAULT ROLE q66_r_giaovu FOR 'q66_giaovu'@'127.0.0.1';
-
-CREATE USER 'q66_tk'@'localhost' IDENTIFIED BY ?;
-GRANT q66_r_tk TO 'q66_tk'@'localhost';
-SET DEFAULT ROLE q66_r_tk FOR 'q66_tk'@'localhost';
-CREATE USER 'q66_tk'@'127.0.0.1' IDENTIFIED BY ?;
-GRANT q66_r_tk TO 'q66_tk'@'127.0.0.1';
-SET DEFAULT ROLE q66_r_tk FOR 'q66_tk'@'127.0.0.1';
-
-CREATE USER 'q66_gv01'@'localhost' IDENTIFIED BY ?;
-GRANT q66_r_gv TO 'q66_gv01'@'localhost';
-SET DEFAULT ROLE q66_r_gv FOR 'q66_gv01'@'localhost';
-CREATE USER 'q66_gv01'@'127.0.0.1' IDENTIFIED BY ?;
-GRANT q66_r_gv TO 'q66_gv01'@'127.0.0.1';
-SET DEFAULT ROLE q66_r_gv FOR 'q66_gv01'@'127.0.0.1';
-
-CREATE USER 'q66_gv02'@'localhost' IDENTIFIED BY ?;
-GRANT q66_r_gv TO 'q66_gv02'@'localhost';
-SET DEFAULT ROLE q66_r_gv FOR 'q66_gv02'@'localhost';
-CREATE USER 'q66_gv02'@'127.0.0.1' IDENTIFIED BY ?;
-GRANT q66_r_gv TO 'q66_gv02'@'127.0.0.1';
-SET DEFAULT ROLE q66_r_gv FOR 'q66_gv02'@'127.0.0.1';
-
-CREATE USER 'q66_sv01'@'localhost' IDENTIFIED BY ?;
-GRANT q66_r_sv TO 'q66_sv01'@'localhost';
-SET DEFAULT ROLE q66_r_sv FOR 'q66_sv01'@'localhost';
-CREATE USER 'q66_sv01'@'127.0.0.1' IDENTIFIED BY ?;
-GRANT q66_r_sv TO 'q66_sv01'@'127.0.0.1';
-SET DEFAULT ROLE q66_r_sv FOR 'q66_sv01'@'127.0.0.1';
-
-CREATE USER 'q66_sv02'@'localhost' IDENTIFIED BY ?;
-GRANT q66_r_sv TO 'q66_sv02'@'localhost';
-SET DEFAULT ROLE q66_r_sv FOR 'q66_sv02'@'localhost';
-CREATE USER 'q66_sv02'@'127.0.0.1' IDENTIFIED BY ?;
-GRANT q66_r_sv TO 'q66_sv02'@'127.0.0.1';
-SET DEFAULT ROLE q66_r_sv FOR 'q66_sv02'@'127.0.0.1';
-
-CREATE USER 'q66_sv03'@'localhost' IDENTIFIED BY ?;
-GRANT q66_r_sv TO 'q66_sv03'@'localhost';
-SET DEFAULT ROLE q66_r_sv FOR 'q66_sv03'@'localhost';
-CREATE USER 'q66_sv03'@'127.0.0.1' IDENTIFIED BY ?;
-GRANT q66_r_sv TO 'q66_sv03'@'127.0.0.1';
-SET DEFAULT ROLE q66_r_sv FOR 'q66_sv03'@'127.0.0.1';
+﻿USE [HocVu66_Nhom4];
+GO
+IF DB_NAME()<>N'HocVu66_Nhom4'
+BEGIN
+ RAISERROR(N'Sai cơ sở dữ liệu. Đóng cửa sổ này và kiểm tra lại bản cài.',16,1);
+ SET NOEXEC ON;
+END;
+GO
+SET ANSI_NULLS ON;
+SET ANSI_PADDING ON;
+SET ANSI_WARNINGS ON;
+SET ARITHABORT ON;
+SET CONCAT_NULL_YIELDS_NULL ON;
+SET QUOTED_IDENTIFIER ON;
+SET NUMERIC_ROUNDABORT OFF;
+SET NOCOUNT ON;
+SET XACT_ABORT ON;
+GO
+CREATE USER q66_admin WITHOUT LOGIN;
+ALTER ROLE q66_r_admin ADD MEMBER q66_admin;
+CREATE USER q66_giaovu WITHOUT LOGIN;
+ALTER ROLE q66_r_giaovu ADD MEMBER q66_giaovu;
+CREATE USER q66_gv01 WITHOUT LOGIN;
+ALTER ROLE q66_r_gv ADD MEMBER q66_gv01;
+CREATE USER q66_gv02 WITHOUT LOGIN;
+ALTER ROLE q66_r_gv ADD MEMBER q66_gv02;
+CREATE USER q66_sv01 WITHOUT LOGIN;
+ALTER ROLE q66_r_sv ADD MEMBER q66_sv01;
+CREATE USER q66_sv02 WITHOUT LOGIN;
+ALTER ROLE q66_r_sv ADD MEMBER q66_sv02;
+CREATE USER q66_sv03 WITHOUT LOGIN;
+ALTER ROLE q66_r_sv ADD MEMBER q66_sv03;
+GO

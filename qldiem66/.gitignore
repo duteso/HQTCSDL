@@ -18,3 +18,5 @@
 /.vscode/
 Thumbs.db
 .DS_Store
+/tools/*.exe
+/app/private/

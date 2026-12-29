@@ -1,46 +1,48 @@
-# QUẢN LÝ SINH VIÊN
+# Học vụ 66 · Nhóm 4
 
-Ứng dụng PHP MVC thuần, dùng XAMPP trên Windows. Cần PHP 8.0 trở lên, pdo_mysql, openssl, mbstring và MariaDB 10.4 trở lên. Không cần Composer, Node, kết nối mạng hay mod_rewrite. Dùng cục bộ cho bài tập.
+Web PHP chạy cục bộ trên Windows. CSDL HocVu66_Nhom4 gồm 8 bảng theo gói HQTCSDL_Nhom4.zip. Bản này không nhập dữ liệu từ MariaDB.
 
-## Chạy với XAMPP trên Windows
+## Chạy web
 
-1. Clone repo vào C:\xampp\htdocs\HQTCSDL và bật Apache, MySQL.
-2. Mở http://localhost/HQTCSDL/ (đổi tên thư mục hoặc cổng Apache nếu cần).
-3. Đăng nhập bằng tài khoản trong C:\xampp\qldiem66-private\tai-khoan.json. Giữ kín tệp này.
+1. Kiểm tra đăng nhập Windows trong SSMS vào `.\SQLEXPRESS`. Nếu dùng máy chủ khác, đặt biến môi trường HOCVU_SERVER trước khi chạy. Cần tài khoản có quyền tạo CSDL cho lần cài mới, quyền đọc và cấp mật khẩu trên TaiKhoan và quyền EXECUTE AS các user q66_ trong CSDL. Dùng máy thực hành riêng.
+2. Chạy **ChayWeb.cmd** ở thư mục gốc. Cần PHP 8.1+ có mbstring, proc_open, .NET Framework 4.x 64 bit và SQL Server 2017 trở lên. Tệp lệnh ưu tiên PHP trong C:\xampp\php và tự biên dịch SqlBridge.cs. Không cần bật MySQL hoặc Apache.
+3. Nếu CSDL chưa có, chương trình chạy database/00_CaiDat.sql và kiểm tra tổng 24 ca. Nếu đã có, chương trình giữ nguyên tám bảng và áp dụng phần mở rộng 09_web.sql. Không chạy thêm 01–08 khi đã cài bằng 00. Nếu lần cài trước bị gián đoạn, kiểm tra cấu trúc và lỗi trong SSMS trước khi dùng.
+4. Ghi lại mật khẩu in ra trong cửa sổ lệnh. Chỉ 7 tài khoản mẫu còn giá trị DEMO_ONLY được cấp mật khẩu ngẫu nhiên riêng. Lần sau chương trình giữ nguyên mật khẩu đã cấp.
+5. Mở http://127.0.0.1:8066/ và giữ cửa sổ lệnh đang chạy. Nhập admin, giaovu, gv01, gv02, sv01, sv02 hoặc sv03. Có thể dùng cả tiền tố q66_. Nhấn Ctrl+C để dừng.
 
-Lần đầu trên máy mới, ứng dụng tự chạy bộ cài PHP CLI của XAMPP, gồm SQL 01–06 và 08. Cần bật proc_open và có quyền ghi thư mục dự án, thư mục riêng cạnh htdocs. Mặc định MariaDB dùng 127.0.0.1 cổng 3306, root mật khẩu trống. Nếu khác, đặt biến môi trường QL66_DB_PORT, QL66_DB_ADMIN, QL66_DB_PASSWORD cho Apache trước khi khởi động. Không commit mật khẩu.
+Nếu báo Cannot generate SSPI context, kiểm tra kết nối Windows Authentication trên cùng máy chủ bằng SSMS trong phiên Windows của bạn. Web chưa khởi động nếu bước kiểm tra kết nối thất bại.
 
-Nếu đã có CSDL, ứng dụng giữ nguyên dữ liệu và tài khoản. Giữ local.php và thư mục riêng khi chuyển máy. Bản clone thiếu local.php sẽ tạo khóa phiên mới. Nếu thiếu tệp tài khoản cũ, liên hệ người quản trị để khôi phục. Nếu cài dở, kiểm tra trạng thái trước khi tiếp tục thủ công bằng tools/install.php --resume trong qldiem66.
+## Nghiệp vụ
 
-## Di chuyển bản đã cài
+| Vai trò | Chức năng |
+|---|---|
+| Quản trị viên | Duyệt đăng ký, thêm, sửa mật khẩu, xóa, khóa và mở tài khoản. Quản lý hồ sơ SV, GV, môn học và lớp học phần. Xem lớp hành chính và chuyên ngành. |
+| Giáo vụ | Quản lý các danh mục như quản trị viên. Xếp, rút, chuyển lớp và thống kê. Không quản lý tài khoản. |
+| Giảng viên | Lớp phụ trách, điểm, thống kê và liên hệ cá nhân. |
+| Sinh viên | Lớp của mình, kết quả học tập và liên hệ cá nhân. |
 
-Giữ lại local.php của bản cũ khi thay mã nguồn; không đưa tệp này lên GitHub. Giữ nguyên thư mục qldiem66-private cạnh htdocs và CSDL hiện có. Không chạy lại trình cài chỉ vì đổi đường dẫn. Phiên đăng nhập cũ không dùng lại ở URL mới; tải lại trang và đăng nhập lại. Ví dụ URL mới: http://localhost/BTL/Nhom11/quanly/.
+PHP xác thực bằng password_verify. Cầu nối .NET dùng System.Data.SqlClient, chạy EXECUTE AS USER theo phiên rồi đóng kết nối riêng. Các user WITHOUT LOGIN không đăng nhập trực tiếp vào SQL Server. Quyền lấy theo 05_roles.sql. Giáo vụ không có quyền xem toàn bộ bảng điểm nên chọn mã sinh viên và lớp khi chuyển hoặc rút. CSDL kiểm tra đăng ký và điều kiện chuyển lớp.
 
-Nếu cần chạy lại trình cài với trạng thái cũ sau khi di chuyển, đặt `$env:QL66_PREVIOUS_ROOT` bằng đường dẫn tuyệt đối của dự án trước khi di chuyển (đúng như lúc cài). Trình cài xác thực khóa cấu hình trước khi cập nhật định danh. Nếu từng chạy bản lỗi ở thư mục lồng nhau, kiểm tra thư mục qldiem66-private bị tạo nhầm bên trong htdocs; sao lưu và chuyển dữ liệu cần thiết ra ngoài htdocs, không ghi đè dữ liệu hiện có.
+## Cấp tài khoản từ thư mục qldiem66
 
-Tên CSDL và thư mục dữ liệu riêng là định danh ứng dụng cố định, không phụ thuộc tên thư mục mã nguồn. Các bản sao dùng chung CSDL và dữ liệu đăng ký, nhưng có cookie phiên riêng.
+Chỉ chủ CSDL chạy công cụ dòng lệnh sau khi biên dịch. Ví dụ với hồ sơ SV04 đã tạo và chưa gắn tài khoản.
 
-## Trình diễn
+```powershell
+php tools/account.php create q66_sv04 SV SV04
+php tools/account.php reset q66_sv04
+```
 
-- admin xem các tài khoản, khóa sv03, thử đăng nhập bằng sv03 rồi mở lại. Tài khoản quản trị web không có quyền root.
-- giaovu thêm hoặc sửa hồ sơ, mở lớp, xếp và chuyển sinh viên. Thử chuyển SV01 từ HP01 sang HP02 đã đầy, rồi sang HP03 và chuyển lại trước khi chấm.
-- gv02 không được thấy HP01. Dùng gv01 nhập 8 và 7 cho SV01 ở HP01, bấm Lưu. Nhập 6 và để trống điểm thi cho SV02, bấm Lưu. Thử gửi, bổ sung 3 rồi Lưu và gửi lại.
-- tk có thể trả về để sửa. Sau khi gửi lại, thử xem bằng sv01 trước khi dùng tk công bố. Trưởng khoa xem tỷ lệ đạt 50%. Khi công bố thì không mở lại lớp, dùng lớp mới cho lượt trình diễn tiếp theo.
-- sv01 xem HP01 được 7,4. sv02 chỉ thấy 4,2 của mình. HP04 đã được công bố sẵn. Dùng cửa sổ riêng tư hoặc trình duyệt khác để giữ hai phiên.
-- Muốn tạo sinh viên đăng nhập được, trước hết thêm hồ sơ SV04 bằng giaovu. Người quản trị máy chạy & C:\xampp\php\php.exe tools\provision.php sv04 SV SV04. Cú pháp tương tự cho GV. Vai trò ADMIN, GIAOVU, TK chỉ cần tên và vai trò. Chức năng cấp quyền máy chủ chỉ có trên dòng lệnh.
+Lệnh đầu tạo tài khoản qua sp_TaoTaiKhoan. Lệnh thứ hai chỉ dùng khi cần đặt lại mật khẩu. Không đưa mật khẩu vào Git.
 
-## Tổ chức mã nguồn
+## Kiểm tra
 
-- public/index.php tiếp nhận yêu cầu, kiểm tra phiên và CSRF. app/Controllers xác thực đầu vào, kiểm tra vai trò, điều hướng.
-- app/Models/School.php dùng PDO với tham số. app/Views chứa giao diện. CSS và JavaScript nằm ở public.
-- database/01 tới 06 tạo đúng 5 bảng, 5 hàm, 5 khung nhìn, 5 trigger, 10 thủ tục, dữ liệu và 5 role MariaDB. Tệp 06 là mẫu, trình cài thay dấu hỏi bằng mật khẩu mới, không nhập trực tiếp. Tệp 07 dùng kiểm tra trong phpMyAdmin.
-- Tên tài khoản MariaDB là q66_ cộng tên đăng nhập web. Trong SQL dùng USER() để xác định kết nối. Các tài khoản chỉ có quyền đọc view và chạy thủ tục đã cấp. Khóa ứng dụng chặn đọc/ghi khi tài khoản mất hiệu lực, không xóa tài khoản khỏi máy chủ.
-- Điểm là số thập phân từ 0 đến 10. Tổng kết làm tròn một chữ số sau dấu phẩy, 40% quá trình và 60% thi. Một bản ghi chưa có điểm vẫn là một lần xếp lớp.
-- Không chạy mã này trên mạng công cộng. Web dùng đúng danh tính MariaDB của người đang đăng nhập. Thông tin kết nối được mã hóa trong phiên phía máy chủ. Phiên nghỉ quá 30 phút hết hạn. Cấu hình local.php do trình cài tạo riêng và không đưa vào ZIP.
+Chạy `php tools/test.php` trong qldiem66 để kiểm tra mô phỏng giao diện, điều hướng, ánh xạ thủ tục và giới hạn quyền. Bộ này không kết nối SQL Server. Kiểm thử SQL thực nằm trong 00_CaiDat.sql, chỉ chạy khi tạo mới. Với dữ liệu mẫu, sv01 xem HP01 có điểm 8 và 7,5, tổng kết 7,7. gv02 không được thấy HP01.
+## Đăng ký và duyệt trên web
 
-## Kiểm thử và xử lý sự cố
+Bước cài tự chạy thêm database/09_web.sql sau khi xác nhận CSDL tồn tại. Tệp bổ sung người dùng hv_web và thủ tục phục vụ giao diện, không thêm bảng. Chạy lại ChayWeb.cmd sau khi cấp người dùng bằng công cụ CLI để cập nhật quyền ánh xạ phiên. Tài khoản Windows chạy khâu cài đặt cần quyền tạo người dùng và thủ tục trong CSDL. Các kết nối web chuyển sang hv_web trước khi truy vấn, sau đó đổi sang tài khoản đã xác thực. Chỉ dùng trên máy thực hành cục bộ.
 
-Bộ cài tự kiểm tra cấu trúc, đăng nhập, quyền, điểm, chuyển lớp, hoàn tác, duyệt và trả điểm trên dữ liệu mới. Đợi kiểm thử thành công trước khi thao tác. Có thể chạy lại phần kiểm tra không sửa dữ liệu với & C:\xampp\php\php.exe tools\test.php. Cần mở khóa tài khoản mẫu trước khi chạy. Việc sửa dữ liệu mẫu hoặc đổi mật khẩu có thể làm kết quả khác dự kiến.
-
-
-Trang lỗi 403 cần truy cập qua localhost trên chính máy cài và bật Apache của XAMPP. Kiểm tra nhật ký apache/logs/error.log khi có lỗi PHP. Trang lỗi 404 thường do sai đường dẫn htdocs hoặc cổng Apache.
+1. Giáo vụ tạo hồ sơ sinh viên chưa có tài khoản. Sinh viên mở Đăng ký, nhập đúng mã, họ tên, email và đặt mật khẩu.
+2. Yêu cầu chờ nằm tại app/private/requests, ngoài public, được bỏ qua khi commit. Mật khẩu chỉ lưu dạng băm. Khi chạy Apache phải giữ quy tắc chặn app/.htaccess.
+3. Admin xác minh người gửi rồi duyệt hoặc từ chối. Thao tác duyệt kiểm tra lại hồ sơ trong giao dịch SQL. Nếu sai hồ sơ, yêu cầu vẫn còn để xử lý. Chưa có gửi email tự động.
+4. Admin có thể tạo tài khoản SV, GV và giáo vụ, đổi mật khẩu, khóa, mở khóa hoặc xóa tài khoản thường. Xóa tài khoản giữ hồ sơ và điểm. Tài khoản quản trị mới do chủ CSDL cấp. Thủ tục nội bộ chạy với quyền chủ để gọi sp_TaoTaiKhoan, không cấp quyền trực tiếp lên thủ tục gốc cho Admin.
+5. Theo ma trận chương 2 và 05_roles.sql, cả Admin và giáo vụ quản lý môn học và lớp học phần. Hình 1.5–1.6 chỉ vẽ giáo vụ. Nếu cần thay đổi chính sách, cập nhật cả sơ đồ, ma trận và quyền SQL.

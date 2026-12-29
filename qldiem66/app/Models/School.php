@@ -1,66 +1,39 @@
 <?php
-declare(strict_types=1);
+require_once __DIR__.'/../../config.php';
 
-final class School {
-    private PDO $db;
-    public array $me;
-
-    public function __construct(array $config, string $user, string $password) {
-        if (!preg_match('/^q66_[a-z0-9_]{1,20}$/D', $user) || $password === '') {
-            throw new DomainException('Tên đăng nhập hoặc mật khẩu không hợp lệ.');
-        }
-        $dsn = sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4',
-            $config['host'], $config['port'], $config['name']);
-        $this->db = new PDO($dsn, $user, $password, [
-            PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,
-            PDO::ATTR_EMULATE_PREPARES=>false, PDO::MYSQL_ATTR_MULTI_STATEMENTS=>false
-        ]);
-        $this->db->exec("SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci");
-        $me = $this->rows('SELECT * FROM v_Toi')[0] ?? null;
-        if (!$me || $me['TenDangNhap'] !== $user) {
-            throw new DomainException('Tài khoản bị khóa hoặc chưa được gắn hồ sơ.');
-        }
-        $this->me = $me;
+function query66(string $sql, array $args=[], ?string $user=null, string $database=DATABASE, bool $script=false): array {
+    $exe=__DIR__.'/../../tools/SqlBridge.exe';
+    if (!is_file($exe)) throw new RuntimeException('Hãy chạy ChayWeb.cmd để khởi tạo kết nối.');
+    $proc=proc_open([$exe], [['pipe','r'],['pipe','w'],['pipe','w']], $pipes);
+    if (!$proc) throw new RuntimeException('Không khởi động được kết nối.');
+    $server=SERVER66;
+    $web=PHP_SAPI!=='cli' || $user!==null;
+    $payload=json_encode(compact('web','server','database','sql','user','args','script'),JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
+    for($offset=0;$offset<strlen($payload);$offset+=$written){
+        $written=fwrite($pipes[0],substr($payload,$offset));
+        if(!$written) throw new RuntimeException('Không gửi được truy vấn.');
     }
+    fclose($pipes[0]);
+    $result=stream_get_contents($pipes[1]);
+    fclose($pipes[1]);
+    fclose($pipes[2]);
+    proc_close($proc);
+    $out=json_decode($result,true);
+    if(isset($out['rows'])) return $out['rows'];
+    $n=$out['number']??-1;
+    $error=$out['error']??'Không nhận được dữ liệu từ SQL Server.';
+    if(PHP_SAPI==='cli'||($n>=50000 && $n<50200)) throw new RuntimeException($error,$n);
+    throw new RuntimeException(match($n){
+        2627,2601=>'Mã hoặc email đã tồn tại.',
+        547=>'Kiểm tra dữ liệu liên kết và các ràng buộc trước khi lưu.',
+        229,15517=>'Tài khoản chưa được cấp quyền.',
+        245,8114,8115,2628,8152=>'Kiểm tra định dạng và độ dài dữ liệu.',
+        default=>'Không truy cập được SQL Server. Kiểm tra cửa sổ ChayWeb.cmd.'
+    },$n);
+}
 
-    private function rows(string $sql, array $values=[]): array {
-        $stmt = $this->db->prepare($sql);
-        $stmt->execute($values);
-        try {
-            return $stmt->columnCount() ? $stmt->fetchAll() : [];
-        } finally {
-            $stmt->closeCursor();
-        }
-    }
-
-    public function accounts(): array { return $this->rows('SELECT * FROM v_TaiKhoan ORDER BY TenDangNhap'); }
-    public function classes(): array { return $this->rows('SELECT * FROM v_Lop66 ORDER BY TrangThai,MaLHP'); }
-    public function grades(string $id): array { return $this->rows('SELECT * FROM v_Bang66 WHERE MaLHP=? ORDER BY MaSV',[$id]); }
-    public function mine(): array { return $this->rows('SELECT * FROM v_DiemCaNhan ORDER BY NamBatDau DESC,HocKy DESC,MaLHP'); }
-    public function profiles(string $type): array { return $this->rows('CALL sp_HoSo(?)',[$type]); }
-    public function stats(string $id): array { return $this->rows('CALL sp_ThongKe(?)',[$id])[0] ?? []; }
-
-    public function directory(string $type):array {
-        return $this->rows('SELECT * FROM v_DanhBa66 WHERE Loai=? ORDER BY Ma',[$type]);
-    }
-    public function roster(string $student=''):array {
-        return $this->rows('SELECT * FROM v_DangKy66'.($student!==''?' WHERE MaSV=?':'').' ORDER BY NamBatDau DESC,HocKy DESC,MaLHP',$student!==''?[$student]:[]);
-    }
-
-    public function save(string $action, array $values): void {
-        $sql = [
-            'account'=>'CALL sp_TaiKhoan(?,?)',
-            'person'=>'CALL sp_HoSo66(?,?,?,?,?,?,?,?,?,?,?)',
-            'contact'=>'CALL sp_LienHe66(?,?,?)',
-            'remove'=>'CALL sp_Xoa66(?,?)',
-            'user'=>'CALL sp_User66(?,?,?,?,?)',
-            'class'=>'CALL sp_Lop66(?,?,?,?,?,?,?,?)',
-            'enroll'=>'CALL sp_Xep66(?,?,?)',
-            'transfer'=>'CALL sp_Chuyen66(?,?,?)',
-            'score'=>'CALL sp_NhapDiem(?,?,?,?)',
-            'review'=>'CALL sp_Duyet(?,?)'
-        ];
-        if (!isset($sql[$action])) throw new DomainException('Thao tác không tồn tại.');
-        $this->rows($sql[$action], $values);
-    }
+function school(string $sql, array $args=[]): array {
+    $user=$_SESSION['user']??'';
+    if(!preg_match('/^q66_[a-z0-9_]{1,36}$/D',$user)) throw new RuntimeException('Phiên không hợp lệ.');
+    return query66($sql,$args,$user);
 }

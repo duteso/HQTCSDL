@@ -1,98 +1,87 @@
 <?php
 declare(strict_types=1);
-if (!in_array($_SERVER['REMOTE_ADDR']??'', ['127.0.0.1','::1','::ffff:127.0.0.1'],true)) {
-    http_response_code(403); exit('Chỉ mở trên máy cài đặt.');
-}
-ini_set('display_errors','0');
-require_once dirname(__DIR__).'/app/paths.php';
-define('BASE_URL', projectBaseUrl());
-define('PUBLIC_URL', BASE_URL.'public/');
-if (!empty($_SERVER['PATH_INFO'])) { http_response_code(404); exit; }
-require_once dirname(__DIR__).'/app/session.php';
-startProjectSession();
-header('Content-Type: text/html; charset=utf-8');
+if(!in_array($_SERVER['REMOTE_ADDR'],['::1','127.0.0.1'],true)){http_response_code(403);exit;}
 header('Cache-Control: no-store');
-header("Content-Security-Policy: default-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'");
-header('X-Content-Type-Options: nosniff');
-define('BASE',dirname(__DIR__));
-require BASE.'/app/helpers.php';
-require BASE.'/app/Models/Registration.php';
-require BASE.'/app/Models/School.php';
-require BASE.'/app/Controllers/AuthController.php';
-require BASE.'/app/Controllers/SchoolController.php';
-require BASE.'/app/startup.php';
-$auth=new AuthController($cfg);
+header("Content-Security-Policy: default-src 'self'; frame-ancestors 'none'; form-action 'self'");
+require __DIR__.'/../app/Models/School.php';
+require __DIR__.'/../app/helpers.php';
+require __DIR__.'/../app/Models/Registration.php';
+require __DIR__.'/../app/Controllers/AuthController.php';
+require __DIR__.'/../app/Controllers/SchoolController.php';
+define('PUBLIC_URL','./');
+define('BASE_URL',rtrim(str_replace('\\','/',dirname($_SERVER['SCRIPT_NAME'])),'/').'/');
+require __DIR__.'/../app/session.php';
+startProjectSession();
+if(time()-($_SESSION['last']??time())>1800) $_SESSION=[];
+$_SESSION['last']=time();
+$_SESSION['csrf']??=bin2hex(random_bytes(24));
 $flash=$_SESSION['flash']??null;
 unset($_SESSION['flash']);
-$oldInput=$_SESSION['old']??[];
-unset($_SESSION['old']);
-$GLOBALS['oldInput']=is_array($oldInput)?$oldInput:[];
 $me=null;
-$page=['file'=>'login','title'=>'Đăng nhập'];
-if(isset($_GET['register']))$page=['file'=>'register','title'=>'Đăng ký'];
+$title='Đăng nhập';
+$page=['file'=>isset($_GET['register'])?'register':'login'];
+if(isset($_GET['register'])) $title='Đăng ký';
+$tab=is_string($_GET['tab']??null)?$_GET['tab']:'home';
 $post=$_SERVER['REQUEST_METHOD']==='POST';
-$who=null;
-try {
-    if ($post) {
-        $sent=$_POST['csrf']??null;
-        if (!is_string($sent) || !is_string($_SESSION['csrf']??null) || !hash_equals($_SESSION['csrf'],$sent)) {
-            $_SESSION['flash']=['bad','Biểu mẫu hết hạn hoặc phiên đã thay đổi. Vui lòng nhập lại và gửi biểu mẫu mới.'];
-            go(isset($_GET['register']) ? ['register'=>1] : array_intersect_key($_GET,array_flip(['tab','id','edit','view','new'])));
+try{
+    if($post){
+        if(!hash_equals($_SESSION['csrf'],old('csrf'))) throw new RuntimeException('Phiên đã hết hạn. Vui lòng thử lại.');
+        $action=old('action');
+        if($action==='logout'){
+            $_SESSION=[];
+            session_destroy();
+            header('Location: index.php',true,303);exit;
         }
-        $action=input('action',20);
-        if ($action==='logout') { $auth->logout(); go(); }
-        if ($action==='register' && !isset($_SESSION['user'])) {
-            Registration::submit();
-            $_SESSION['flash']=['ok','Đã gửi yêu cầu. Liên hệ quản trị viên để nhận mật khẩu sau khi duyệt.'];
-            go();
-        }
-        if ($action==='login') $auth->login();
-    }
-    $who=$auth->resume();
-    if ($who) {
-        $me=$who->me;
-        $controller=new SchoolController($who);
-        if ($post && $action==='dismiss_cred'){
-            unset($_SESSION['approved_cred']);
-            go(['tab'=>'accounts']);
-        }
-        if ($post && $action==='registration'){
-            $reviewed=Registration::review($who);
-            $_SESSION['flash']=['ok',$reviewed['message']];
-            if ($reviewed['credential']) $_SESSION['approved_cred']=$reviewed['credential'];
-            go(['tab'=>'accounts']);
-        }
-        if ($post) $controller->post($action);
-        $page=$controller->page();
-    } elseif ($post) {
-        throw new DomainException('Bạn cần đăng nhập lại.');
-    }
-} catch (Throwable $e) {
-    $msg=friendly($e);
-    $keep=[];
-    if ($post && is_array($_POST)) {
-        foreach ($_POST as $k=>$v) {
-            if (!is_string($v) || in_array($k,['password','newpass','csrf'],true)) continue;
-            $keep[$k]=mb_substr($v,0,300,'UTF-8');
+        if(!isset($_SESSION['user'])){
+            if($action==='login') login();
+            if($action==='register'){
+                registerStudent();
+                $_SESSION['flash']=['success','Đã gửi yêu cầu. Đăng nhập sau khi quản trị viên duyệt.'];
+            }
+            header('Location: index.php',true,303);exit;
         }
     }
-    if ($who && $post) {
-        $_SESSION['flash']=['bad',$msg];
-        $_SESSION['old']=$keep;
-        $back=[];
-        foreach (['tab','id','edit','view','new'] as $key) if (isset($_GET[$key]) && is_string($_GET[$key])) $back[$key]=$_GET[$key];
-        go($back);
+    if(isset($_SESSION['user'])){
+        $hash=query66('EXEC dbo.sp_WebLogin @p0',[$_SESSION['user']])[0]['MatKhauHash']??null;
+        if(!$hash || !hash_equals($_SESSION['stamp']??'',hash('sha256',$hash))) throw new RuntimeException('Vui lòng đăng nhập lại.',50100);
+        $me=school('SELECT * FROM dbo.v_Toi')[0]??null;
+        if(!$me) throw new RuntimeException('Tài khoản không hoạt động.');
+        $role=$me['VaiTro'];
+        $nav=menus($role);
+        if(!isset($nav[$tab])){http_response_code(403);exit('Bạn không có quyền mở trang này.');}
+        $title=$nav[$tab];
+        if($post){
+            save66($role,$tab,$action);
+            $_SESSION['flash']=['success','Đã lưu thay đổi.'];
+            header('Location: ?tab='.$tab,true,303);exit;
+        }
+        $rows=$tab==='home'?[]:getRows($role,$tab);
+        $choices=[];
+        if($tab==='accounts'){
+            $requests=pending();
+            foreach(['students'=>'MaSV','teachers'=>'MaGV'] as $source=>$key){
+                $choices[$key]=array_diff_key(array_column(getRows($role,$source),'HoTen',$key),
+                    array_flip(array_filter(array_column($rows,$key),'is_string')));
+            }
+        }
+        if($tab==='students') $choices['MaLopHC']=array_column(getRows($role,'groups'),'TenLopHC','MaLopHC');
+        if(editor($role,$tab) && $tab==='classes'){
+            $choices['MaMon']=array_column(getRows($role,'subjects'),'TenMon','MaMon');
+            $choices['MaGV']=array_column(getRows($role,'teachers'),'HoTen','MaGV');
+        }
+        if($tab==='enroll'){
+            $choices['MaSV']=array_column(getRows($role,'students'),'HoTen','MaSV');
+            $choices['MaLHP']=$choices['MaDen']=array_column($rows,'TenMon','MaLHP');
+        }
+        $page=['file'=>'dashboard'];
     }
-    if($who && !$post && !empty($_GET)){
-        $_SESSION['flash']=['bad',$msg]; go();
+}catch(Throwable $ex){
+    $flash=['error',$ex instanceof RuntimeException?$ex->getMessage():'Dữ liệu không hợp lệ.'];
+    if(!$me || $ex->getCode()===50100){unset($_SESSION['user']);$me=null;}
+    else {
+        $page=['file'=>'error'];
+        if($post){$_SESSION['flash']=$flash;header('Location: ?tab='.$tab,true,303);exit;}
     }
-    $auth->logout();
-    $me=null;
-    $GLOBALS['oldInput']=$keep;
-    $flash=['bad',$msg];
 }
-$_SESSION['csrf']??=bin2hex(random_bytes(32));
-if (!session_write_close()) {
-    http_response_code(503); exit('Không thể lưu phiên làm việc.');
-}
-renderPage($page,$me,$flash);
+require __DIR__.'/../app/Views/layout.php';
+

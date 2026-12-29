@@ -1,58 +1,68 @@
 <?php
-declare(strict_types=1);
-final class Registration {
-    private static function folder():string {
-        $dir=privateDirectory().'/dang-ky';
-        if(!is_dir($dir)&&!@mkdir($dir,0700,true)&&!is_dir($dir))throw new RuntimeException('Không mở được nơi lưu đăng ký.');
-        return $dir;
+function accountName(): string {
+    $name=strtolower(value66('TenDangNhap',false,40));
+    if(!str_starts_with($name,'q66_')) $name='q66_'.$name;
+    if(!preg_match('/^q66_[a-z0-9_]{1,36}$/D',$name)) throw new RuntimeException('Tên chỉ gồm chữ thường không dấu, số và dấu gạch dưới.');
+    return $name;
+}
+function newHash():string {
+    $pass=old('newPassword');
+    if(strlen($pass)<8 || strlen($pass)>72 || $pass!==old('repeatPassword'))
+        throw new RuntimeException('Nhập mật khẩu từ 8 đến 72 byte và xác nhận trùng khớp.');
+    return password_hash($pass,PASSWORD_DEFAULT);
+}
+function requestDir():string {
+    $dir=getenv('HOCVU_QUEUE') ?: dirname(__DIR__,2).'/app/private/requests';
+    if(!is_dir($dir)&& !@mkdir($dir,0700,true)&& !is_dir($dir)) throw new RuntimeException('Không tạo được thư mục chờ duyệt.');
+    return $dir;
+}
+function pending(): array {
+    $result=[];
+    foreach(glob(requestDir().'/*.json')?:[] as $path){
+        $data=json_decode(file_get_contents($path),true);
+        if(is_array($data)) $result[basename($path,'.json')]=$data;
     }
-    public static function pending():array {
-        $rows=[];
-        foreach(glob(self::folder().'/*.json')?:[] as $path){
-            $data=json_decode((string)@file_get_contents($path),true);
-            if(is_array($data))$rows[basename($path,'.json')]=$data;
-        }
-        return $rows;
-    }
-    public static function submit():void {
-        $id=code('student'); $name=input('fullname',100); $email=strtolower(input('email',150)); $login=strtolower(input('username',20));
-        if(!filter_var($email,FILTER_VALIDATE_EMAIL)||!preg_match('/^[a-z0-9_]{2,20}$/D',$login)||str_starts_with($login,'q66_'))
-            throw new DomainException('Kiểm tra email và tên đăng nhập. Không dùng tiền tố q66_.');
-        if(time()-($_SESSION['sent66']??0)<30)throw new DomainException('Đợi 30 giây trước khi gửi lại.');
-        $dir=self::folder();$rows=self::pending();
-        if(count($rows)>=200)throw new DomainException('Danh sách chờ đã đầy. Hãy liên hệ quản trị viên.');
-        $key=hash('sha256',$id.'|'.$email.'|'.$login);
-        $file=$dir.'/'.$key.'.json';
-        $json=json_encode(compact('id','name','email','login'),JSON_THROW_ON_ERROR);
-        if(!is_file($file)&&file_put_contents($file,$json,LOCK_EX)!==strlen($json))throw new RuntimeException('Không thể lưu yêu cầu.');
-        $_SESSION['sent66']=time();
-    }
-    public static function review(School $model):array {
-        if($model->me['VaiTro']!=='ADMIN')throw new DomainException('Chỉ quản trị viên được duyệt.');
-        $key=input('request',64);
-        if(!preg_match('/^[a-f0-9]{64}$/D',$key))throw new DomainException('Mã yêu cầu sai.');
-        $dir=self::folder();
-        $lock=fopen($dir.'/review.lock','c');
-        if(!$lock||!flock($lock,LOCK_EX))throw new RuntimeException('Không thể khóa yêu cầu.');
-        try{
-            $row=self::pending()[$key]??null;
-            if(!$row)throw new DomainException('Yêu cầu đã được xử lý.');
-            $op=input('decision',10);
-            $msg='Đã từ chối yêu cầu.';
-            $credential=null;
-            if($op==='approve'){
-                $ok=false;
-                foreach($model->directory('SV') as $s){
-                    if($s['Ma']===$row['id'] && strcasecmp($s['Email'],$row['email'])===0 && mb_strtolower(trim($s['HoTen']))===mb_strtolower($row['name']))$ok=true;
-                }
-                if(!$ok)throw new DomainException('Mã, họ tên hoặc email chưa khớp hồ sơ. Kiểm tra mục Sinh viên.');
-                $pw=bin2hex(random_bytes(8)).'Aa7!';
-                $model->save('user',['ADD','q66_'.$row['login'],'SV',$row['id'],$pw]);
-                $msg='Đã duyệt yêu cầu của '.$row['id'].'.';
-                $credential=['id'=>$row['id'],'name'=>$row['name'],'login'=>$row['login'],'password'=>$pw];
-            }elseif($op!=='reject')throw new DomainException('Lựa chọn không hợp lệ.');
-            if(!@unlink($dir.'/'.$key.'.json'))$msg.=' Không xóa được yêu cầu khỏi danh sách chờ.';
-            return ['message'=>$msg,'credential'=>$credential];
+    return $result;
+}
+function registerStudent():void {
+    $data=['name'=>accountName(),'id'=>value66('MaSV'),'full'=>value66('HoTen',false,100),
+           'email'=>value66('Email',false,100),'hash'=>newHash()];
+    $dir=requestDir();
+    $lock=fopen($dir.'/queue.lock','c');
+    if(!$lock || !flock($lock,LOCK_EX)) throw new RuntimeException('Không thể mở hàng chờ.');
+    try{
+        $list=pending();
+        if(count($list)>=200) throw new RuntimeException('Hàng chờ đã đầy.');
+        foreach($list as $r) if(!strcasecmp($data['id'],$r['id']) || $data['name']===$r['name'])
+            throw new RuntimeException('Mã sinh viên hoặc tên tài khoản đã có yêu cầu.');
+        $file=$dir.'/'.bin2hex(random_bytes(16));
+        $json=json_encode($data,JSON_THROW_ON_ERROR);
+        if(file_put_contents($file.'.tmp',$json)!==strlen($json)||!rename($file.'.tmp',$file.'.json'))
+            throw new RuntimeException('Chưa lưu được yêu cầu.');
+    }finally{fclose($lock);}
+}
+function manageAccount($role,$op):void {
+    if($role!=='ADMIN') throw new RuntimeException('Không có quyền.');
+    if(in_array($op,['approve','reject'],true)){
+        $key=old('requestId');
+        if(!preg_match('/^[a-f0-9]{32}$/D',$key)) throw new RuntimeException('Yêu cầu không hợp lệ.');
+        $lock=fopen(requestDir().'/queue.lock','c');
+        if(!$lock || !flock($lock,LOCK_EX)) throw new RuntimeException('Không mở được hàng chờ.');
+        try {
+            $r=pending()[$key]??throw new RuntimeException('Yêu cầu đã xử lý.');
+            if($op==='approve') school('EXEC dbo.sp_WebAccount @p0,@p1,@p2,@p3,@p4,@p5,@p6',
+                 [$op,$r['name'],$r['hash'],'SV',$r['id'],$r['email'],$r['full']]);
+            if(!unlink(requestDir().'/'.$key.'.json')) throw new RuntimeException('Đã xử lý nhưng chưa dọn được hàng chờ.');
         }finally{fclose($lock);}
+        return;
     }
+    $name=accountName();
+    if($name===($_SESSION['user']??'')) throw new RuntimeException('Không được thao tác trên chính mình.');
+    if($op==='add'){
+        $type=value66('VaiTro');
+        $id=match($type){'SV'=>value66('MaSV'),'GV'=>value66('MaGV'),'GIAOVU'=>null,default=>throw new RuntimeException('Sai vai trò.')};
+        school('EXEC dbo.sp_WebAccount @p0,@p1,@p2,@p3,@p4',[$op,$name,newHash(),$type,$id]);
+    }elseif($op==='edit') school('EXEC dbo.sp_WebAccount @p0,@p1,@p2',[$op,$name,newHash()]);
+    elseif($op==='delete') school('EXEC dbo.sp_WebAccount @p0,@p1',[$op,$name]);
+    else throw new RuntimeException('Thao tác tài khoản không hợp lệ.');
 }

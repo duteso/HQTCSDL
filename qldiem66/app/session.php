@@ -4,11 +4,11 @@ declare(strict_types=1);
 function startProjectSession(): void {
     // Dedicated file storage avoids invalid/shared XAMPP session.save_path.
     $id = substr(hash('sha256', BASE_URL), 0, 24);
-    $dir = privateDirectory().'/sessions/'.$id;
+    $dir = sys_get_temp_dir().'/hocvu66-sql'.'/sessions/'.$id;
     if ((!is_dir($dir) && !@mkdir($dir, 0700, true) && !is_dir($dir)) || !is_writable($dir)) {
         error_log('QLD66: session directory unavailable');
         http_response_code(503);
-        exit('Không thể lưu phiên. Kiểm tra quyền ghi thư mục qldiem66-private cạnh htdocs.');
+        exit('Không thể lưu phiên. Kiểm tra quyền ghi thư mục tạm của Windows.');
     }
     ini_set('session.save_handler', 'files');
     session_save_path($dir);
@@ -19,7 +19,7 @@ function startProjectSession(): void {
     ini_set('session.gc_maxlifetime', '1800');
     ini_set('session.gc_probability', '1');
     ini_set('session.gc_divisor', '100');
-    session_name('QLD66V2'.$id);
+    session_name('HVSQL'.$id);
     session_set_cookie_params([
         'lifetime'=>0, 'path'=>BASE_URL, 'domain'=>'', 'httponly'=>true,
         'samesite'=>'Lax', 'secure'=>!empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS'])!=='off'
@@ -30,3 +30,4 @@ function startProjectSession(): void {
         exit('Không thể mở phiên làm việc. Kiểm tra cấu hình PHP và quyền ghi thư mục phiên.');
     }
 }
+

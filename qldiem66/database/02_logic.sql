@@ -1,115 +1,157 @@
-USE qldiem66_demo;
-SET sql_mode='STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION';
-DELIMITER $$
-
--- USER() là danh tính thực của kết nối, khác CURRENT_USER() trong routine DEFINER.
-CREATE FUNCTION fn_Ten() RETURNS VARCHAR(40) CHARACTER SET ascii
-NOT DETERMINISTIC NO SQL SQL SECURITY DEFINER
-RETURN SUBSTRING_INDEX(USER(),'@',1)$$
-
-CREATE FUNCTION fn_VaiTro() RETURNS VARCHAR(12)
-NOT DETERMINISTIC READS SQL DATA SQL SECURITY DEFINER
-RETURN COALESCE((SELECT VaiTro FROM TaiKhoan WHERE TenDangNhap=fn_Ten() AND HoatDong=1),'')$$
-
-CREATE FUNCTION fn_DiemTongKet(q DECIMAL(4,2), t DECIMAL(4,2)) RETURNS DECIMAL(3,1)
-DETERMINISTIC NO SQL
-RETURN ROUND(q*0.4+t*0.6,1)$$
-
-CREATE FUNCTION fn_KetQua(d DECIMAL(3,1)) RETURNS VARCHAR(20) CHARACTER SET utf8mb4
-DETERMINISTIC NO SQL
-RETURN CASE WHEN d IS NULL THEN 'Chưa đủ điểm' WHEN d>=5 THEN 'Đạt' ELSE 'Chưa đạt' END$$
-
-CREATE FUNCTION fn_ChoTrong(p_lop VARCHAR(15)) RETURNS INT
-READS SQL DATA SQL SECURITY DEFINER
-RETURN (SELECT l.SiSoToiDa-(SELECT COUNT(*) FROM KetQuaHocTap k WHERE k.MaLHP=p_lop)
-        FROM LopHocPhan l WHERE l.MaLHP=p_lop)$$
-
-CREATE SQL SECURITY DEFINER VIEW v_Toi AS
- SELECT a.TenDangNhap,a.VaiTro,a.MaGV,a.MaSV,
- COALESCE(g.HoTen,s.HoTen,CASE a.VaiTro WHEN 'ADMIN' THEN 'Quản trị viên'
- WHEN 'GIAOVU' THEN 'Giáo vụ khoa' ELSE 'Trưởng khoa' END) AS HoTen
- FROM TaiKhoan a LEFT JOIN GiangVien g ON a.MaGV=g.MaGV
- LEFT JOIN SinhVien s ON a.MaSV=s.MaSV
- WHERE a.TenDangNhap=fn_Ten() AND a.HoatDong=1$$
-
-CREATE SQL SECURITY DEFINER VIEW v_TaiKhoan AS
- SELECT a.TenDangNhap,a.VaiTro,a.MaGV,a.MaSV,a.HoatDong,COALESCE(g.HoTen,s.HoTen,'') AS HoTen
- FROM TaiKhoan a LEFT JOIN GiangVien g ON a.MaGV=g.MaGV
- LEFT JOIN SinhVien s ON a.MaSV=s.MaSV WHERE fn_VaiTro()='ADMIN'$$
-
-CREATE SQL SECURITY DEFINER VIEW v_LopHocPhan AS
- SELECT l.*,g.HoTen AS GiangVien,l.SiSoToiDa-fn_ChoTrong(l.MaLHP) AS SiSo
- FROM LopHocPhan l JOIN GiangVien g ON l.MaGV=g.MaGV JOIN v_Toi a ON 1=1
- WHERE a.VaiTro='GIAOVU' OR (a.VaiTro='GV' AND a.MaGV=l.MaGV)
- OR (a.VaiTro='TK' AND l.TrangThai IN ('CHO_DUYET','DA_CONG_BO'))$$
-
-CREATE SQL SECURITY DEFINER VIEW v_BangDiem AS
- SELECT k.MaLHP,k.MaSV,s.HoTen,s.LopHanhChinh,
- IF(fn_VaiTro()='GIAOVU',NULL,k.DiemQT) AS DiemQT,
- IF(fn_VaiTro()='GIAOVU',NULL,k.DiemThi) AS DiemThi,
- IF(fn_VaiTro()='GIAOVU',NULL,fn_DiemTongKet(k.DiemQT,k.DiemThi)) AS DiemTK
- FROM KetQuaHocTap k JOIN SinhVien s ON k.MaSV=s.MaSV
- JOIN v_LopHocPhan l ON k.MaLHP=l.MaLHP$$
-
-CREATE SQL SECURITY DEFINER VIEW v_DiemCaNhan AS
- SELECT k.MaSV,k.MaLHP,l.MaMon,l.TenMon,l.HocKy,l.NamBatDau,g.HoTen AS GiangVien,
- k.DiemQT,k.DiemThi,fn_DiemTongKet(k.DiemQT,k.DiemThi) AS DiemTK,
- fn_KetQua(fn_DiemTongKet(k.DiemQT,k.DiemThi)) AS KetQua
- FROM KetQuaHocTap k JOIN LopHocPhan l ON k.MaLHP=l.MaLHP
- JOIN GiangVien g ON g.MaGV=l.MaGV JOIN v_Toi a ON a.MaSV=k.MaSV
- WHERE a.VaiTro='SV' AND l.TrangThai='DA_CONG_BO'$$
-
-CREATE TRIGGER tr_TaiKhoan BEFORE UPDATE ON TaiKhoan FOR EACH ROW
+﻿USE [HocVu66_Nhom4];
+GO
+IF DB_NAME()<>N'HocVu66_Nhom4'
 BEGIN
- IF OLD.TenDangNhap=fn_Ten() AND (NEW.HoatDong=0 OR NEW.VaiTro<>OLD.VaiTro) THEN
-   SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Không tự khóa hoặc đổi quyền của mình.';
- END IF;
-END$$
-
-CREATE TRIGGER tr_TrangThai BEFORE UPDATE ON LopHocPhan FOR EACH ROW
+ RAISERROR(N'Sai cơ sở dữ liệu. Đóng cửa sổ này và kiểm tra lại bản cài.',16,1);
+ SET NOEXEC ON;
+END;
+GO
+SET ANSI_NULLS ON;
+SET ANSI_PADDING ON;
+SET ANSI_WARNINGS ON;
+SET ARITHABORT ON;
+SET CONCAT_NULL_YIELDS_NULL ON;
+SET QUOTED_IDENTIFIER ON;
+SET NUMERIC_ROUNDABORT OFF;
+SET NOCOUNT ON;
+SET XACT_ABORT ON;
+GO
+CREATE OR ALTER FUNCTION dbo.fn_DiemTongKet
+    (@DiemQT DECIMAL(4,2), @DiemThi DECIMAL(4,2))
+RETURNS DECIMAL(4,1)
+AS
 BEGIN
- IF OLD.TrangThai='DA_CONG_BO' OR (OLD.TrangThai='MO' AND NEW.TrangThai='DA_CONG_BO')
- OR (OLD.TrangThai='CHO_DUYET' AND NEW.TrangThai NOT IN ('MO','DA_CONG_BO')) THEN
-  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Không được chuyển trạng thái này.';
- END IF;
- IF NEW.TrangThai IN ('CHO_DUYET','DA_CONG_BO') AND
- (NOT EXISTS(SELECT 1 FROM KetQuaHocTap WHERE MaLHP=OLD.MaLHP)
- OR EXISTS(SELECT 1 FROM KetQuaHocTap WHERE MaLHP=OLD.MaLHP AND (DiemQT IS NULL OR DiemThi IS NULL))) THEN
-  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Lớp rỗng hoặc còn sinh viên chưa đủ điểm.';
- END IF;
- IF NEW.MaGV<>OLD.MaGV AND EXISTS(SELECT 1 FROM KetQuaHocTap
- WHERE MaLHP=OLD.MaLHP AND (DiemQT IS NOT NULL OR DiemThi IS NOT NULL)) THEN
-  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Lớp đã có điểm, không thể đổi giảng viên.';
- END IF;
- IF NEW.SiSoToiDa<(SELECT COUNT(*) FROM KetQuaHocTap WHERE MaLHP=OLD.MaLHP) THEN
-  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Sức chứa nhỏ hơn sĩ số thực tế.';
- END IF;
-END$$
-
-CREATE TRIGGER tr_XepLop BEFORE INSERT ON KetQuaHocTap FOR EACH ROW
+    IF @DiemQT IS NULL OR @DiemThi IS NULL RETURN NULL;
+    RETURN CAST(ROUND(@DiemQT * 0.4 + @DiemThi * 0.6, 1)
+                AS DECIMAL(4,1));
+END
+GO
+CREATE OR ALTER FUNCTION dbo.fn_KetQua
+    (@DiemTongKet DECIMAL(4,1))
+RETURNS NVARCHAR(15)
+AS
 BEGIN
- IF NOT EXISTS(SELECT 1 FROM LopHocPhan WHERE MaLHP=NEW.MaLHP AND TrangThai='MO') THEN
-  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Lớp chưa mở hoặc đã khóa.';
- END IF;
- IF fn_ChoTrong(NEW.MaLHP)<=0 THEN
-  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Lớp đã đủ sĩ số.';
- END IF;
-END$$
-
-CREATE TRIGGER tr_KhoaDiem BEFORE UPDATE ON KetQuaHocTap FOR EACH ROW
+    RETURN CASE
+        WHEN @DiemTongKet IS NULL THEN N'Chưa đủ điểm'
+        WHEN @DiemTongKet >= 5.0 THEN N'Đạt'
+        ELSE N'Chưa đạt'
+    END;
+END
+GO
+CREATE OR ALTER VIEW dbo.v_SinhVienChiTiet
+AS
+SELECT s.MaSV, s.HoTen, s.NgaySinh, s.GioiTinh,
+       s.Email, s.DienThoai, s.DiaChi,
+       l.MaLopHC, l.TenLopHC, c.MaCN, c.TenCN
+FROM dbo.SinhVien AS s
+JOIN dbo.LopHanhChinh AS l ON l.MaLopHC = s.MaLopHC
+JOIN dbo.ChuyenNganh AS c ON c.MaCN = l.MaCN;
+GO
+CREATE OR ALTER VIEW dbo.v_LopHocPhanChiTiet
+AS
+SELECT l.MaLHP, l.MaMon, m.TenMon, m.SoTinChi,
+       l.MaGV, g.HoTen AS TenGiangVien,
+       l.HocKy, l.NamHoc, l.SiSoToiDa
+FROM dbo.LopHocPhan AS l
+JOIN dbo.MonHoc AS m ON m.MaMon = l.MaMon
+JOIN dbo.GiangVien AS g ON g.MaGV = l.MaGV;
+GO
+CREATE OR ALTER VIEW dbo.v_KetQuaHocTap
+AS
+SELECT k.MaSV, s.HoTen, k.MaLHP,
+       l.MaMon, m.TenMon, l.MaGV, l.HocKy, l.NamHoc,
+       k.DiemQT, k.DiemThi
+FROM dbo.KetQuaHocTap AS k
+JOIN dbo.SinhVien AS s ON s.MaSV = k.MaSV
+JOIN dbo.LopHocPhan AS l ON l.MaLHP = k.MaLHP
+JOIN dbo.MonHoc AS m ON m.MaMon = l.MaMon;
+GO
+CREATE OR ALTER TRIGGER dbo.tr_KetQuaHocTap_KiemTra
+ON dbo.KetQuaHocTap
+AFTER INSERT, UPDATE
+AS
 BEGIN
- IF OLD.MaLHP<>NEW.MaLHP OR OLD.MaSV<>NEW.MaSV OR
- NOT EXISTS(SELECT 1 FROM LopHocPhan WHERE MaLHP=OLD.MaLHP AND TrangThai='MO') THEN
-  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Bảng điểm đã khóa hoặc mã bị đổi.';
- END IF;
-END$$
-
-CREATE TRIGGER tr_RutLop BEFORE DELETE ON KetQuaHocTap FOR EACH ROW
+    SET NOCOUNT ON;
+    IF EXISTS (
+        SELECT 1 FROM inserted
+        WHERE DiemQT NOT BETWEEN 0 AND 10
+           OR DiemThi NOT BETWEEN 0 AND 10
+    )
+        THROW 50005, N'Điểm phải nằm trong khoảng 0 đến 10.', 1;
+ 
+    DECLARE @SoLop BIGINT;
+    SELECT @SoLop = COUNT_BIG(*)
+    FROM dbo.LopHocPhan AS l WITH (UPDLOCK, HOLDLOCK)
+    JOIN (SELECT DISTINCT MaLHP FROM inserted) AS i
+      ON i.MaLHP = l.MaLHP;
+ 
+    IF EXISTS (
+        SELECT 1 FROM dbo.LopHocPhan AS l
+        JOIN (SELECT DISTINCT MaLHP FROM inserted) AS i
+          ON i.MaLHP = l.MaLHP
+        WHERE (SELECT COUNT_BIG(*) FROM dbo.KetQuaHocTap AS k
+               WHERE k.MaLHP = l.MaLHP) > l.SiSoToiDa
+    )
+        THROW 50006, N'Lớp đã vượt sĩ số tối đa.', 1;
+END
+GO
+CREATE OR ALTER TRIGGER dbo.tr_LopHocPhan_KiemTraSiSo
+ON dbo.LopHocPhan
+AFTER UPDATE
+AS
 BEGIN
- IF OLD.DiemQT IS NOT NULL OR OLD.DiemThi IS NOT NULL OR
- NOT EXISTS(SELECT 1 FROM LopHocPhan WHERE MaLHP=OLD.MaLHP AND TrangThai='MO') THEN
-  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Không thể rút khi đã có điểm hoặc lớp đã khóa.';
- END IF;
-END$$
+    SET NOCOUNT ON;
+    IF UPDATE(SiSoToiDa) AND EXISTS (
+        SELECT 1 FROM inserted AS i
+        WHERE i.SiSoToiDa < 1 OR
+              i.SiSoToiDa < (
+                  SELECT COUNT_BIG(*)
+                  FROM dbo.KetQuaHocTap AS k
+                  WHERE k.MaLHP = i.MaLHP
+              )
+    )
+        THROW 50007, N'Sĩ số tối đa không hợp lệ.', 1;
+END
+GO
 
-DELIMITER ;
+CREATE OR ALTER FUNCTION dbo.fn_ChoTrong(@MaLHP VARCHAR(15))
+RETURNS INT AS
+BEGIN
+    RETURN (SELECT l.SiSoToiDa-COUNT(k.MaSV)
+        FROM dbo.LopHocPhan l LEFT JOIN dbo.KetQuaHocTap k ON l.MaLHP=k.MaLHP
+        WHERE l.MaLHP=@MaLHP GROUP BY l.SiSoToiDa);
+END
+GO
+CREATE OR ALTER VIEW dbo.v_TaiKhoanChiTiet AS
+SELECT t.TenDangNhap,t.VaiTro,t.MaGV,t.MaSV,t.HoatDong,COALESCE(s.HoTen,g.HoTen) AS HoTen
+FROM dbo.TaiKhoan t LEFT JOIN dbo.SinhVien s ON s.MaSV=t.MaSV
+LEFT JOIN dbo.GiangVien g ON g.MaGV=t.MaGV;
+GO
+CREATE OR ALTER VIEW dbo.v_GiangVienChiTiet AS
+SELECT g.*, (SELECT COUNT(*) FROM dbo.LopHocPhan l WHERE l.MaGV=g.MaGV) AS SoLop
+FROM dbo.GiangVien g;
+GO
+CREATE OR ALTER VIEW dbo.v_Toi AS
+SELECT * FROM dbo.v_TaiKhoanChiTiet WHERE TenDangNhap=USER_NAME() AND HoatDong=1;
+GO
+CREATE OR ALTER VIEW dbo.v_DiemCaNhan AS
+SELECT k.*,dbo.fn_DiemTongKet(k.DiemQT,k.DiemThi) AS DiemTK,
+ dbo.fn_KetQua(dbo.fn_DiemTongKet(k.DiemQT,k.DiemThi)) AS KetQua
+FROM dbo.v_KetQuaHocTap k JOIN dbo.v_Toi t ON t.MaSV=k.MaSV AND t.VaiTro='SV';
+GO
+CREATE OR ALTER VIEW dbo.v_BangDiem AS
+SELECT k.* FROM dbo.v_KetQuaHocTap k JOIN dbo.v_Toi t ON k.MaGV=t.MaGV AND t.VaiTro='GV';
+GO
+CREATE OR ALTER VIEW dbo.v_LopHocPhan AS
+SELECT l.* FROM dbo.v_LopHocPhanChiTiet l CROSS JOIN dbo.v_Toi t
+WHERE t.VaiTro='GIAOVU' OR t.MaGV=l.MaGV OR EXISTS
+(SELECT 1 FROM dbo.KetQuaHocTap k WHERE k.MaLHP=l.MaLHP AND k.MaSV=t.MaSV);
+GO
+
+CREATE OR ALTER VIEW dbo.v_HoSoCaNhan AS
+SELECT t.TenDangNhap,t.VaiTro,t.HoTen,t.MaSV,t.MaGV,
+ COALESCE(g.Email,s.Email) AS Email, COALESCE(g.DienThoai,s.DienThoai) AS DienThoai,
+ g.BoMon,s.MaLopHC,s.NgaySinh,s.GioiTinh,s.DiaChi
+FROM dbo.v_Toi t LEFT JOIN dbo.GiangVien g ON g.MaGV=t.MaGV
+LEFT JOIN dbo.SinhVien s ON s.MaSV=t.MaSV;
+GO
